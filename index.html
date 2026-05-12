@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Voice Agent</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/livekit-client/2.5.4/livekit-client.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap');
+
+  :root {
+    --bg: #0a0a0f;
+    --surface: #13131a;
+    --border: #1e1e2e;
+    --accent: #7c6aff;
+    --accent2: #ff6a9e;
+    --text: #e8e8f0;
+    --muted: #6b6b80;
+    --green: #4fffb0;
+    --red: #ff4f6a;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  /* animated background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.4;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+  }
+  .header h1 {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 2rem;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .header p {
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-top: 6px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  /* Orb */
+  .orb-wrapper {
+    position: relative;
+    width: 180px;
+    height: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .orb-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    animation: spin 8s linear infinite;
+  }
+  .orb-ring:nth-child(1) {
+    width: 180px; height: 180px;
+    border-color: var(--accent) transparent transparent transparent;
+    animation-duration: 6s;
+  }
+  .orb-ring:nth-child(2) {
+    width: 150px; height: 150px;
+    border-color: transparent var(--accent2) transparent transparent;
+    animation-duration: 4s;
+    animation-direction: reverse;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .orb {
+    width: 110px;
+    height: 110px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #2a1f6e, #0d0d1a);
+    box-shadow:
+      0 0 40px rgba(124,106,255,0.3),
+      inset 0 0 30px rgba(124,106,255,0.1);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .orb::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, rgba(255,255,255,0.1), transparent 60%);
+  }
+
+  .orb svg {
+    width: 36px;
+    height: 36px;
+    color: var(--accent);
+    position: relative;
+    z-index: 1;
+    transition: all 0.3s;
+  }
+
+  .orb.listening {
+    animation: pulse 1.5s ease-in-out infinite;
+    box-shadow:
+      0 0 60px rgba(124,106,255,0.5),
+      0 0 120px rgba(124,106,255,0.2),
+      inset 0 0 30px rgba(124,106,255,0.2);
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.06); }
+  }
+
+  .orb.speaking {
+    animation: speakPulse 0.6s ease-in-out infinite alternate;
+    background: radial-gradient(circle at 35% 35%, #1f3a6e, #0d0d1a);
+    box-shadow:
+      0 0 60px rgba(255,106,158,0.4),
+      0 0 120px rgba(255,106,158,0.15),
+      inset 0 0 30px rgba(255,106,158,0.1);
+  }
+  .orb.speaking svg { color: var(--accent2); }
+  @keyframes speakPulse {
+    from { transform: scale(1); }
+    to { transform: scale(1.04); }
+  }
+
+  /* Status badge */
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 0.7rem;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    transition: background 0.3s;
+  }
+  .status-dot.active { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status-dot.speaking { background: var(--accent2); box-shadow: 0 0 8px var(--accent2); animation: blink 0.6s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* Transcript */
+  .transcript-box {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    min-height: 80px;
+    max-height: 160px;
+    overflow-y: auto;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    color: var(--text);
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
+  }
+  .transcript-box .placeholder { color: var(--muted); font-style: italic; }
+  .transcript-line { margin-bottom: 6px; }
+  .transcript-line .role { color: var(--accent); margin-right: 6px; }
+  .transcript-line .role.agent { color: var(--accent2); }
+
+  /* Connect form */
+  .connect-form {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .connect-form input {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.78rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .connect-form input:focus { border-color: var(--accent); }
+  .connect-form input::placeholder { color: var(--muted); }
+
+  .btn {
+    padding: 12px 24px;
+    border-radius: 8px;
+    border: none;
+    font-family: 'Syne', sans-serif;
+    font-weight: 700;
+    font-size: 0.85rem;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), #5a4adf);
+    color: white;
+  }
+  .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 20px rgba(124,106,255,0.3); }
+  .btn-danger {
+    background: rgba(255,79,106,0.15);
+    border: 1px solid var(--red);
+    color: var(--red);
+  }
+  .btn-danger:hover { background: rgba(255,79,106,0.25); }
+
+  /* Log */
+  .log {
+    width: 100%;
+    font-size: 0.68rem;
+    color: var(--muted);
+    text-align: center;
+    letter-spacing: 0.05em;
+    min-height: 18px;
+  }
+  .log.error { color: var(--red); }
+  .log.success { color: var(--green); }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>Voice Agent</h1>
+    <p>LiveKit · OpenAI · GPT-4o</p>
+  </div>
+
+  <div class="orb-wrapper" id="orbWrapper">
+    <div class="orb-ring"></div>
+    <div class="orb-ring"></div>
+    <div class="orb" id="orb">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" y1="19" x2="12" y2="23"/>
+        <line x1="8" y1="23" x2="16" y2="23"/>
+      </svg>
+    </div>
+  </div>
+
+  <div class="status-badge">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">Disconnected</span>
+  </div>
+
+  <div class="transcript-box" id="transcript">
+    <span class="placeholder">Transcript will appear here...</span>
+  </div>
+
+  <div class="connect-form" id="connectForm">
+    <input id="wsUrl" type="text" placeholder="LiveKit URL (ws://localhost:7880)" value="ws://localhost:7880"/>
+    <input id="token" type="text" placeholder="Paste LiveKit token here..."/>
+    <button class="btn btn-primary" onclick="connect()">Connect & Start</button>
+  </div>
+
+  <button class="btn btn-danger" id="disconnectBtn" style="display:none;width:100%" onclick="disconnect()">Disconnect</button>
+
+  <div class="log" id="log">Enter your LiveKit token to connect</div>
+</div>
+
+<script>
+const { Room, RoomEvent, Track, createLocalAudioTrack } = LivekitClient;
+let room = null;
+let localTrack = null;
+
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const orb = document.getElementById('orb');
+  dot.className = 'status-dot';
+  orb.className = 'orb';
+  if (state === 'connected') { dot.classList.add('active'); }
+  if (state === 'listening') { dot.classList.add('active'); orb.classList.add('listening'); }
+  if (state === 'speaking') { dot.classList.add('speaking'); orb.classList.add('speaking'); }
+  statusText.textContent = text;
+}
+
+function log(msg, type='') {
+  const el = document.getElementById('log');
+  el.textContent = msg;
+  el.className = 'log ' + type;
+}
+
+function addTranscript(role, text) {
+  const box = document.getElementById('transcript');
+  const placeholder = box.querySelector('.placeholder');
+  if (placeholder) placeholder.remove();
+  const line = document.createElement('div');
+  line.className = 'transcript-line';
+  line.innerHTML = `<span class="role ${role}">${role === 'agent' ? 'Agent' : 'You'}:</span>${text}`;
+  box.appendChild(line);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function connect() {
+  const url = document.getElementById('wsUrl').value.trim();
+  const token = document.getElementById('token').value.trim();
+  if (!token) { log('Please paste a valid LiveKit token', 'error'); return; }
+
+  log('Connecting...', '');
+  try {
+    room = new Room({ adaptiveStream: true, dynacast: true });
+
+    room.on(RoomEvent.TrackSubscribed, (track) => {
+      if (track.kind === Track.Kind.Audio) {
+        track.attach();
+        setStatus('speaking', 'Agent speaking...');
+        track.on('ended', () => setStatus('listening', 'Listening...'));
+      }
+    });
+
+    room.on(RoomEvent.DataReceived, (data) => {
+      try {
+        const msg = JSON.parse(new TextDecoder().decode(data));
+        if (msg.type === 'transcript') addTranscript(msg.role, msg.text);
+      } catch {}
+    });
+
+    room.on(RoomEvent.Disconnected, () => {
+      setStatus('', 'Disconnected');
+      log('Disconnected from room', 'error');
+      showConnectForm();
+    });
+
+    await room.connect(url, token);
+
+    // Publish microphone
+    localTrack = await createLocalAudioTrack({ echoCancellation: true, noiseSuppression: true });
+    await room.localParticipant.publishTrack(localTrack);
+
+    setStatus('listening', 'Listening...');
+    log('Connected! Speak to the agent.', 'success');
+
+    document.getElementById('connectForm').style.display = 'none';
+    document.getElementById('disconnectBtn').style.display = 'block';
+  } catch (e) {
+    log('Connection failed: ' + e.message, 'error');
+    console.error(e);
+  }
+}
+
+function disconnect() {
+  if (room) { room.disconnect(); room = null; }
+  if (localTrack) { localTrack.stop(); localTrack = null; }
+  showConnectForm();
+}
+
+function showConnectForm() {
+  document.getElementById('connectForm').style.display = 'flex';
+  document.getElementById('disconnectBtn').style.display = 'none';
+  setStatus('', 'Disconnected');
+}
+</script>
+</body>
+</html>
